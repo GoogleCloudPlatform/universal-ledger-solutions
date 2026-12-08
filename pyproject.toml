@@ -1,0 +1,53 @@
+[build-system]
+requires = ["setuptools>=64.0.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "universal-ledger-solutions"
+version = "0.1.0"
+description = "Samples and programmable contracts for Google Cloud Universal Ledger (GCUL)"
+readme = "README.md"
+authors = [
+    { name = "Moritz Platt", email = "moritzp@google.com" }
+]
+license = { text = "Apache-2.0" }
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: OS Independent",
+]
+requires-python = ">=3.10"
+dependencies = [
+    "grpcio>=1.50.0",
+    "protobuf>=4.21.0",
+    "google-auth>=2.15.0",
+    "google-api-core>=2.11.0",
+    "python-dotenv>=1.0.0",
+    "google-cloud-kms>=2.10.0",
+    "fastapi>=0.111.0",
+    "uvicorn>=0.30.0",
+    "pydantic>=2.7.0",
+    "python-multipart>=0.0.9"
+]
+
+[project.optional-dependencies]
+dev = [
+    "ruff>=0.1.0",
+    "grpcio-tools>=1.50.0",
+]
+
+[tool.setuptools]
+package-dir = {"" = "rpc-client/generated"}
+
+[tool.setuptools.packages.find]
+where = ["rpc-client/generated"]
+include = ["google*"]
+namespaces = true
+
+[tool.ruff.lint.isort]
+force-single-line = true
+force-sort-within-sections = true
+
+[tool.ruff.lint.per-file-ignores]
+# GCULpy programmable contracts raise plain Exception for runtime compatibility.
+"gculpy-contracts/*.py" = ["TRY002"]

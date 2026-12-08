@@ -1,0 +1,45 @@
+title: 05_coordinated_pvp_transfer.py - Coordinated PVP Chained Transfer Flow
+
+participant Party A as A
+participant Party B as B
+participant Coordinator as C
+participant KMS A as KMS_A
+participant KMS B as KMS_B
+participant KMS Coord as KMS_C
+participant GCUL as Ledger
+
+C->Ledger: QueryData(Signed AccountQuery C) -> Sequence Number & Balance
+A->A: Construct ct1 (A->B, 1 unit, network)
+A->KMS_A: AsymmetricSign(Key A, Digest ct1)
+KMS_A-->A: Return Signature 1 (st1)
+A->C: Send signed st1 to C
+
+B->B: Construct ct2 (B->A, 42 units, network)
+B->KMS_B: AsymmetricSign(Key B, Digest ct2)
+KMS_B-->B: Return Signature 2 (st2)
+B->C: Send signed st2 to C
+
+C->C: Construct ct_chain containing (st1, st2)
+C->C: Compute Combined Digest
+
+C->KMS_C: AsymmetricSign(Key C, Combined Digest)
+KMS_C-->C: Return Signature C
+
+C->A: Send Combined Digest to A
+A->KMS_A: AsymmetricSign(Key A, Combined Digest)
+KMS_A-->A: Return Signature A
+A->C: Send Signature A to C
+
+C->B: Send Combined Digest to B
+B->KMS_B: AsymmetricSign(Key B, Combined Digest)
+KMS_B-->B: Return Signature B
+B->C: Send Signature B to C
+
+C->C: Assemble st_chain (SignedTransaction)
+C->Ledger: SubmitTransaction(st_chain)
+Ledger-->C: Return Transaction Digest
+note over C, Ledger: Poll until status is FINALIZED
+C->Ledger: QueryData(TransactionStateQuery)
+Ledger-->C: QueryDataResponse (FINALIZED)
+C->A: Notify A of Finalization
+C->B: Notify B of Finalization

@@ -1,0 +1,26 @@
+title: 03_create_token_manager.py - Create Token Manager Flow
+
+participant Client
+participant Google Auth
+participant Google KMS
+participant GCUL
+
+Client->Client: Get Application Default Credentials (ADC)
+Client->Google Auth: Refresh Credentials (Token Request)
+Google Auth-->Client: Return Access Token
+note over Client, GCUL: Secure channel authenticated with Access Token
+Client->GCUL: ListEndpoints(ListEndpointsRequest)
+GCUL-->Client: ListEndpointsResponse (with active endpoint)
+Client->GCUL: QueryData(AccountQuery using active endpoint)
+GCUL-->Client: QueryDataResponse (with Sequence Number)
+Client->Client: Construct ClientTransaction (with network)
+Client->Client: Hash(ClientTransaction) -> Digest
+Client->Google KMS: AsymmetricSign(Key, Digest)
+Google KMS-->Client: Return Signature
+Client->Client: Construct SignedTransaction
+Client->GCUL: SubmitTransaction(SubmitTransactionRequest)
+GCUL-->Client: SubmitTransactionResponse (with Transaction Digest)
+note over Client, GCUL: Poll until status is FINALIZED
+Client->GCUL: QueryData(TransactionStateQuery)
+GCUL-->Client: QueryDataResponse (with status & certificate)
+Client->Client: Extract Token Manager ID from Certificate Events

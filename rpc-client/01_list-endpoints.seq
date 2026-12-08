@@ -1,0 +1,12 @@
+title: 01_list-endpoints.py - List Endpoints Flow
+
+participant Client
+participant Google Auth
+participant GCUL Ledger
+
+Client->Client: Get Application Default Credentials (ADC)
+Client->Google Auth: Refresh Credentials (Token Request)
+Google Auth-->Client: Return Access Token
+note over Client, GCUL Ledger: Secure channel authenticated with Access Token
+Client->GCUL Ledger: ListEndpoints(ListEndpointsRequest)
+GCUL Ledger-->Client: ListEndpointsResponse

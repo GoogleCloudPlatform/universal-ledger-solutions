@@ -1,0 +1,24 @@
+title: 02_fetch_transaction.py - Comprehensive Transaction and Metadata Flow
+
+participant Client
+participant Google Auth
+participant GCUL Ledger
+
+Client->Client: Parse transaction_digest_hex
+Client->Google Auth: Refresh Credentials (Token Request)
+Google Auth-->Client: Return Access Token
+note over Client, GCUL Ledger: Step 1: Query transaction state via QueryData
+Client->GCUL Ledger: QueryData(TransactionStateQuery, metadata=Bearer Token)
+GCUL Ledger-->Client: QueryDataResponse (TransactionState)
+note over Client, GCUL Ledger: Conditional: If attempt.status is FINALIZED
+Client->Client: Inspect certificates, status events and collect event account_id
+note over Client, GCUL Ledger: Conditional: If attempt.status is PENDING or UNSPECIFIED
+Client->Client: Print status only
+note over Client, GCUL Ledger: Step 2: Follow-up query for endpoint metadata
+Client->GCUL Ledger: GetEndpoint(GetEndpointRequest, metadata=Bearer Token)
+GCUL Ledger-->Client: Endpoint details
+note over Client, GCUL Ledger: Conditional: If account_id discovered in transaction events
+Client->GCUL Ledger: QueryData(AccountQuery, metadata=Bearer Token)
+GCUL Ledger-->Client: QueryDataResponse (Seq Num, Key Fingerprint, Redacted Fields)
+note over Client, GCUL Ledger: Conditional: If no account_id in events
+Client->Client: Skip AccountQuery follow-up

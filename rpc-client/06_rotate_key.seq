@@ -1,0 +1,42 @@
+title: 06_rotate_key.py - Key Rotation Flow (Slot-based)
+
+participant Client
+participant Google KMS
+participant GCUL
+
+Client->GCUL: QueryData(AccountQuery)
+GCUL-->Client: QueryDataResponse (Current Key & Seq Num)
+note over Client, GCUL: Step 1: Add new key to ALTERNATE slot
+Client->Client: Construct ReplaceSigningPublicKey(ALT, NEW)
+Client->Client: Hash(ClientTransaction) -> Digest
+Client->Google KMS: AsymmetricSign(CURRENT Key, Digest)
+Google KMS-->Client: Return Signature
+Client->GCUL: SubmitTransaction(SubmitTransactionRequest signed with PRIMARY slot)
+GCUL-->Client: SubmitTransactionResponse
+note over Client, GCUL: Poll until status is FINALIZED
+GCUL-->Client: TransactionCertificate (Success)
+note over Client, GCUL: Step 2: Replace PRIMARY key with new key
+Client->GCUL: QueryData(AccountQuery)
+GCUL-->Client: QueryDataResponse (Seq Num)
+Client->Client: Construct ReplaceSigningPublicKey(PRIMARY, NEW)
+Client->Client: Hash(ClientTransaction) -> Digest
+Client->Google KMS: AsymmetricSign(NEW Key, Digest)
+Google KMS-->Client: Return Signature
+Client->GCUL: SubmitTransaction(SubmitTransactionRequest signed with ALTERNATE slot)
+GCUL-->Client: SubmitTransactionResponse
+note over Client, GCUL: Poll until status is FINALIZED
+GCUL-->Client: TransactionCertificate (Success)
+note over Client, GCUL: Step 3: Remove new key from ALTERNATE slot
+Client->GCUL: QueryData(AccountQuery)
+GCUL-->Client: QueryDataResponse (Seq Num)
+Client->Client: Construct RemoveSigningPublicKey(ALT)
+Client->Client: Hash(ClientTransaction) -> Digest
+Client->Google KMS: AsymmetricSign(NEW Key, Digest)
+Google KMS-->Client: Return Signature
+Client->GCUL: SubmitTransaction(SubmitTransactionRequest signed with PRIMARY slot)
+GCUL-->Client: SubmitTransactionResponse
+note over Client, GCUL: Poll until status is FINALIZED
+GCUL-->Client: TransactionCertificate (Success)
+note over Client, GCUL: Step 4: Verify key update on-ledger
+Client->GCUL: QueryData(AccountQuery)
+GCUL-->Client: QueryDataResponse (NEW Key)

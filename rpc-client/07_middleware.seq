@@ -1,0 +1,56 @@
+title: 07_middleware.py - Middleware API Endpoints Flow
+
+participant Back Office as Client
+participant Middleware as Gateway
+participant Cloud KMS as KMS
+participant GCUL as Ledger
+
+note over Client,Ledger: 1. Onboarding (GET /api/v1/onboarding/public-key)
+Client->Gateway: GET /api/v1/onboarding/public-key
+Gateway->KMS: Fetch Public Key of Configured Signing Key
+KMS-->Gateway: Return Public Key (PEM)
+Gateway-->Client: Return Public Key (PEM)
+
+note over Client,Ledger: 2. Provision Account (POST /api/v1/accounts/create)
+Client->Gateway: POST /api/v1/accounts/create (PEM upload, roles)
+Gateway->Ledger: Query Sequence Number (if not supplied)
+Ledger-->Gateway: Return Current Sequence Number
+Gateway->Gateway: Build CreateAccount Payload
+Gateway->KMS: Sign Transaction Digest
+KMS-->Gateway: Return Signature
+Gateway->Ledger: Submit Transaction
+note right of Gateway: Poll QueryData(TransactionStateQuery) until FINALIZED
+Ledger-->Gateway: Return Transaction Certificate
+Gateway-->Client: Return Transaction Certificate
+
+note over Client,Ledger: 3. Query Account (GET /api/v1/accounts/{account_id})
+Client->Gateway: GET /api/v1/accounts/{account_id}
+Gateway->KMS: Sign ClientQuery(AccountQuery) Digest
+KMS-->Gateway: Return Signature
+Gateway->Ledger: QueryData (Signed AccountQuery)
+Ledger-->Gateway: Return Account Record
+Gateway-->Client: Return Account Record (JSON)
+
+note over Client,Ledger: 4. Activate or Deactivate Account (POST /api/v1/accounts/{account_id}/activate)
+Client->Gateway: POST /api/v1/accounts/{account_id}/activate
+Gateway->Ledger: Query Sequence Number (if not supplied)
+Ledger-->Gateway: Return Current Sequence Number
+Gateway->Gateway: Build ActivateAccount or DeactivateAccount Payload
+Gateway->KMS: Sign Transaction Digest
+KMS-->Gateway: Return Signature
+Gateway->Ledger: Submit Transaction
+note right of Gateway: Poll QueryData(TransactionStateQuery) until FINALIZED
+Ledger-->Gateway: Return Transaction Certificate
+Gateway-->Client: Return Transaction Certificate
+
+note over Client,Ledger: 5. Execute Transfer (POST /api/v1/transfer)
+Client->Gateway: POST /api/v1/transfer (beneficiary, amount)
+Gateway->Ledger: Query Sequence Number (if not supplied)
+Ledger-->Gateway: Return Current Sequence Number
+Gateway->Gateway: Build Transfer Payload
+Gateway->KMS: Sign Transaction Digest
+KMS-->Gateway: Return Signature
+Gateway->Ledger: Submit Transaction
+note right of Gateway: Poll QueryData(TransactionStateQuery) until FINALIZED
+Ledger-->Gateway: Return Transaction Certificate
+Gateway-->Client: Return Transaction Certificate

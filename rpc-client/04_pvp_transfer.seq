@@ -1,0 +1,37 @@
+title: 04_pvp_transfer.py - PVP Chained Transfer Flow
+
+participant Party A as A
+participant Party B as B
+participant KMS A as KMS_A
+participant KMS B as KMS_B
+participant GCUL as Ledger
+
+A->Ledger: QueryData(Signed AccountQuery A) -> Sequence Number & Balance
+B->Ledger: QueryData(Signed AccountQuery B) -> Balance
+A->A: Construct ct1 (A->B, 1 unit, network)
+A->KMS_A: AsymmetricSign(Key A, Digest ct1)
+KMS_A-->A: Return Signature 1 (st1)
+
+B->B: Construct ct2 (B->A, 42 units, network)
+B->KMS_B: AsymmetricSign(Key B, Digest ct2)
+KMS_B-->B: Return Signature 2 (st2)
+
+B->A: Send signed st2 to A
+A->A: Construct ct_chain containing (st1, st2)
+A->A: Compute Combined Digest
+
+A->KMS_A: AsymmetricSign(Key A, Combined Digest)
+KMS_A-->A: Return Signature A
+
+A->B: Send Combined Digest to B
+B->KMS_B: AsymmetricSign(Key B, Combined Digest)
+KMS_B-->B: Return Signature B
+B->A: Send Signature B to A
+
+A->A: Assemble st_chain (SignedTransaction)
+A->Ledger: SubmitTransaction(st_chain)
+Ledger-->A: Return Transaction Digest
+note over A, Ledger: Poll until status is FINALIZED
+A->Ledger: QueryData(TransactionStateQuery)
+Ledger-->A: QueryDataResponse (FINALIZED)
+A->B: Notify B of Finalization
