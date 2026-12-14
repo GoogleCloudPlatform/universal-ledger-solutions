@@ -51,6 +51,26 @@ load_dotenv()
 
 _LOGGER = logging.getLogger(__name__)
 
+_KMS_ALGORITHM = kms.CryptoKeyVersion.CryptoKeyVersionAlgorithm
+
+# GCUL-supported Cloud KMS algorithms whose AsymmetricSign RPC requires raw
+# message bytes in `data` instead of a pre-computed hash in `digest`. Pure
+# ML-DSA (FIPS 204) hashes the message internally, so Cloud KMS rejects
+# pre-hashed digests.
+_RAW_DATA_SIGN_ALGORITHMS = frozenset(
+    {
+        _KMS_ALGORITHM.PQ_SIGN_ML_DSA_44,
+        _KMS_ALGORITHM.PQ_SIGN_ML_DSA_65,
+    }
+)
+
+_RAW_DATA_PROTECTION_LEVELS = frozenset(
+    {
+        kms.ProtectionLevel.EXTERNAL,
+        kms.ProtectionLevel.EXTERNAL_VPC,
+    }
+)
+
 
 class GCULClient:
     """Manages GCUL credentials, gRPC RPC wrappers, and Cloud KMS signing.
@@ -300,6 +320,21 @@ class GCULClient:
             f"Transaction did not finalize within {max_attempts} attempts."
         )
 
+    def _get_public_key(self, kms_key_name: str) -> kms.PublicKey:
+        """Fetches a Cloud KMS PublicKey response in PEM format.
+
+        In this example helper, we explicitly request `PublicKeyFormat.PEM`
+        because Cloud KMS requires an explicit format for post-quantum keys
+        such as `PQ_SIGN_ML_DSA_65` and returns PEM bytes in `public_key.data`
+        for both classical and post-quantum keys.
+        """
+        return self._kms_client.get_public_key(
+            request={
+                "name": kms_key_name,
+                "public_key_format": kms.PublicKey.PublicKeyFormat.PEM,
+            }
+        )
+
     def sign_digest(self, kms_key_name: str, digest_bytes: bytes) -> bytes:
         """Signs a 32-byte SHA-256 digest using Google Cloud KMS.
 
@@ -315,6 +350,38 @@ class GCULClient:
         )
         return sign_response.signature
 
+    def sign_data(self, kms_key_name: str, data_bytes: bytes) -> bytes:
+        """Signs raw message bytes directly using Google Cloud KMS.
+
+        In this example, raw-data signing is used for post-quantum algorithms
+        such as `PQ_SIGN_ML_DSA_65` (FIPS 204), which hash the message
+        internally and therefore require `data` rather than `digest`.
+        """
+        _LOGGER.info("Signing raw data with Cloud KMS key: %s...", kms_key_name)
+        sign_response = self._kms_client.asymmetric_sign(
+            request={
+                "name": kms_key_name,
+                "data": data_bytes,
+            }
+        )
+        return sign_response.signature
+
+    def sign_bytes(self, kms_key_name: str, payload_bytes: bytes) -> bytes:
+        """Signs payload bytes using the KMS mode required by the key algorithm.
+
+        In this example helper, we inspect the Cloud KMS key algorithm so
+        callers can sign with either classical EC P-256 keys (SHA-256 digest
+        signing) or post-quantum ML-DSA keys (raw-data signing).
+        """
+        public_key = self._get_public_key(kms_key_name)
+        if (
+            public_key.algorithm in _RAW_DATA_SIGN_ALGORITHMS
+            or public_key.protection_level in _RAW_DATA_PROTECTION_LEVELS
+        ):
+            return self.sign_data(kms_key_name, payload_bytes)
+        digest = hashlib.sha256(payload_bytes).digest()
+        return self.sign_digest(kms_key_name, digest)
+
     def sign_transaction(
         self,
         kms_key_name: str,
@@ -322,8 +389,7 @@ class GCULClient:
     ) -> bytes:
         """Signs a ClientTransaction using Google Cloud KMS."""
         serialized_tx = client_tx.SerializeToString()
-        digest = hashlib.sha256(serialized_tx).digest()
-        return self.sign_digest(kms_key_name, digest)
+        return self.sign_bytes(kms_key_name, serialized_tx)
 
     def sign_query(
         self,
@@ -332,10 +398,22 @@ class GCULClient:
     ) -> bytes:
         """Signs a ClientQuery with Cloud KMS for authenticated queries."""
         serialized_query = client_query.SerializeToString()
-        digest = hashlib.sha256(serialized_query).digest()
-        return self.sign_digest(kms_key_name, digest)
+        return self.sign_bytes(kms_key_name, serialized_query)
 
     def get_public_key_pem(self, kms_key_name: str) -> bytes:
-        """Retrieves the public key PEM bytes from Google Cloud KMS."""
-        response = self._kms_client.get_public_key(name=kms_key_name)
+        """Retrieves the public key PEM bytes from Google Cloud KMS.
+
+        In this example helper, requesting `PublicKeyFormat.PEM` populates
+        `public_key.data` for both classical EC and post-quantum ML-DSA keys,
+        falling back to the legacy `pem` field if populated instead.
+        """
+        response = self._get_public_key(kms_key_name)
+        if response.public_key.data:
+            return response.public_key.data
         return response.pem.encode()
+
+    def get_key_algorithm(
+        self, kms_key_name: str
+    ) -> kms.CryptoKeyVersion.CryptoKeyVersionAlgorithm:
+        """Returns the Cloud KMS algorithm configured for a key version."""
+        return self._get_public_key(kms_key_name).algorithm

@@ -68,7 +68,7 @@ HTML because Markdown does not support merged cells.
 <tr>
 <td><a href="rpc-client/06_rotate_key.py">06_rotate_key.py</a></td>
 <td><a href="rpc-client/06_rotate_key.svg">Sequence</a></td>
-<td>Demonstrates how to rotate the primary signing public key of an account on GCUL using the PRIMARY and ALTERNATE key slots, and verify the change on-ledger.</td>
+<td>Demonstrates how to rotate an account's primary signing public key on GCUL across any GCUL-supported Cloud KMS key types (such as EC P-256, ML-DSA-44, and ML-DSA-65) using the PRIMARY and ALTERNATE key slots, and verify the change on-ledger.</td>
 <td><code>.venv/bin/python rpc-client/06_rotate_key.py &lt;user_account_id&gt; &lt;current_kms_key_name&gt; &lt;new_kms_key_name&gt;</code></td>
 </tr>
 
