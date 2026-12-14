@@ -4,12 +4,16 @@ participant Client
 participant Google KMS
 participant GCUL
 
+note over Client, Google KMS: Inspect KMS key algorithms and resolve GCUL KeyFormat
+Client->Google KMS: GetPublicKey(CURRENT Key, format=PEM)
+Google KMS-->Client: PublicKey (Algorithm)
+Client->Google KMS: GetPublicKey(NEW Key, format=PEM)
+Google KMS-->Client: PublicKey (Algorithm, PEM bytes)
 Client->GCUL: QueryData(AccountQuery)
 GCUL-->Client: QueryDataResponse (Current Key & Seq Num)
 note over Client, GCUL: Step 1: Add new key to ALTERNATE slot
-Client->Client: Construct ReplaceSigningPublicKey(ALT, NEW)
-Client->Client: Hash(ClientTransaction) -> Digest
-Client->Google KMS: AsymmetricSign(CURRENT Key, Digest)
+Client->Client: Construct ReplaceSigningPublicKey(ALT, NEW PEM, KeyFormat)
+Client->Google KMS: AsymmetricSign(CURRENT Key, Digest or Raw Data)
 Google KMS-->Client: Return Signature
 Client->GCUL: SubmitTransaction(SubmitTransactionRequest signed with PRIMARY slot)
 GCUL-->Client: SubmitTransactionResponse
@@ -18,9 +22,8 @@ GCUL-->Client: TransactionCertificate (Success)
 note over Client, GCUL: Step 2: Replace PRIMARY key with new key
 Client->GCUL: QueryData(AccountQuery)
 GCUL-->Client: QueryDataResponse (Seq Num)
-Client->Client: Construct ReplaceSigningPublicKey(PRIMARY, NEW)
-Client->Client: Hash(ClientTransaction) -> Digest
-Client->Google KMS: AsymmetricSign(NEW Key, Digest)
+Client->Client: Construct ReplaceSigningPublicKey(PRIMARY, NEW PEM, KeyFormat)
+Client->Google KMS: AsymmetricSign(NEW Key, Digest or Raw Data)
 Google KMS-->Client: Return Signature
 Client->GCUL: SubmitTransaction(SubmitTransactionRequest signed with ALTERNATE slot)
 GCUL-->Client: SubmitTransactionResponse
@@ -30,8 +33,7 @@ note over Client, GCUL: Step 3: Remove new key from ALTERNATE slot
 Client->GCUL: QueryData(AccountQuery)
 GCUL-->Client: QueryDataResponse (Seq Num)
 Client->Client: Construct RemoveSigningPublicKey(ALT)
-Client->Client: Hash(ClientTransaction) -> Digest
-Client->Google KMS: AsymmetricSign(NEW Key, Digest)
+Client->Google KMS: AsymmetricSign(NEW Key, Digest or Raw Data)
 Google KMS-->Client: Return Signature
 Client->GCUL: SubmitTransaction(SubmitTransactionRequest signed with PRIMARY slot)
 GCUL-->Client: SubmitTransactionResponse
